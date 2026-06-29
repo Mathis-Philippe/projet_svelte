@@ -39,6 +39,9 @@ export default defineConfig(
 	{
 		// Override or add rule settings here, such as:
 		// 'svelte/button-has-type': 'error'
-		rules: {}
+		rules: {
+			// Cette règle impose resolve() pour toute navigation ; non requis ici.
+			'svelte/no-navigation-without-resolve': 'off'
+		}
 	}
 );

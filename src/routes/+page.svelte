@@ -1,108 +1,169 @@
 <script lang="ts">
-  interface Track {
-    id: string;
-    title: string;
-    artist: string;
-    album: string;
-    image: string;
-    preview_url: string;
-  }
+	import { goto } from '$app/navigation';
+	import TrackCard from '$lib/components/TrackCard.svelte';
+	import Pagination from '$lib/components/Pagination.svelte';
+	import type { PageData } from './$types';
 
-  let query = $state('');
-  let tracks = $state<Track[]>([]);
-  let loading = $state(false);
+	let { data }: { data: PageData } = $props();
 
-  async function handleSearch(event: SubmitEvent) {
-    event.preventDefault();
-    if (!query.trim()) return;
+	let searchTerm = $state(data.q);
+	let sort = $state<'relevance' | 'title' | 'artist'>('relevance');
+	let audioOnly = $state(false);
 
-    loading = true;
-    try {
-      const response = await fetch(`/api/music?query=${encodeURIComponent(query)}`);
-      if (response.ok) {
-        tracks = await response.json();
-      } else {
-        console.error("Erreur lors de la récupération des morceaux");
-      }
-    } catch (error) {
-      console.error("Erreur réseau :", error);
-    } finally {
-      loading = false;
-    }
-  }
+	// Tri et filtre côté client.
+	const displayed = $derived.by(() => {
+		let list = audioOnly ? data.tracks.filter((t) => t.preview) : data.tracks;
+		if (sort === 'title') list = [...list].sort((a, b) => a.title.localeCompare(b.title));
+		else if (sort === 'artist') list = [...list].sort((a, b) => a.artist.localeCompare(b.artist));
+		return list;
+	});
+
+	let debounce: ReturnType<typeof setTimeout>;
+	function runSearch(immediate = false) {
+		clearTimeout(debounce);
+		const go = () => {
+			const term = searchTerm.trim();
+			// Nouvelle recherche = retour page 1.
+			goto(term ? `/?q=${encodeURIComponent(term)}` : '/', { keepFocus: true });
+		};
+		if (immediate) go();
+		else debounce = setTimeout(go, 450);
+	}
 </script>
 
-<div class="min-h-screen bg-gray-900 text-white font-sans">
-  <header class="max-w-6xl mx-auto pt-16 pb-12 px-4 text-center">
-    <h1 class="text-4xl md:text-6xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-400">
-      L'Histoire de la Musique
-    </h1>
-    <p class="mt-4 text-lg text-gray-400 max-w-xl mx-auto">
-      Explorez les origines, découvrez les instruments cachés et lisez les anecdotes secrètes derrière vos morceaux préférés (Propulsé par Svelte).
-    </p>
+<svelte:head>
+	<title>MusicHistory — L'histoire derrière chaque morceau</title>
+	<meta
+		name="description"
+		content="Explore l'histoire de la musique : artistes, années de sortie, genres et anecdotes de production."
+	/>
+</svelte:head>
 
-    <form onsubmit={handleSearch} class="mt-10 max-w-2xl mx-auto flex gap-3 px-4">
-      <input
-        type="text"
-        placeholder="Rechercher un morceau, un artiste, une époque..."
-        bind:value={query}
-        class="w-full rounded-xl bg-gray-800 border border-gray-700 p-4 pl-6 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
-      />
-      <button
-        type="submit"
-        disabled={loading}
-        class="bg-purple-600 hover:bg-purple-500 text-white font-semibold px-6 rounded-xl transition-colors disabled:opacity-50"
-      >
-        {loading ? 'Recherche...' : 'Chercher'}
-      </button>
-    </form>
-  </header>
+<!-- Hero -->
+<section class="relative overflow-hidden">
+	<div
+		class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_120%_at_50%_0%,rgba(16,185,129,0.12),transparent_70%)]"
+	></div>
+	<div
+		class="pointer-events-none absolute inset-x-0 top-0 -z-10 h-px bg-gradient-to-r from-transparent via-emerald-500/30 to-transparent"
+	></div>
 
-  <main class="max-w-6xl mx-auto px-4 pb-24">
-    {#if tracks.length > 0}
-      <div>
-        <h2 class="text-2xl font-bold mb-6 text-gray-300">Résultats de la recherche</h2>
-        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-          {#each tracks as track}
-            <div class="bg-gray-800 rounded-2xl overflow-hidden border border-gray-700/50 hover:border-purple-500/50 transition-all duration-300 group flex flex-col h-full shadow-lg">
-              
-              <div class="relative aspect-square overflow-hidden bg-gray-700">
-                {#if track.image}
-                  <img 
-                    src={track.image} 
-                    alt={track.title}
-                    class="object-cover w-full h-full group-hover:scale-105 transition-transform duration-300"
-                  />
-                {/if}
-              </div>
+	<div class="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6 sm:py-24">
+		<span
+			class="mb-5 inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/60 px-3 py-1 text-xs font-medium text-slate-400"
+		>
+			<span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+			Propulsé par l'API Deezer
+		</span>
+		<h1 class="text-4xl font-black tracking-tighter text-balance sm:text-6xl">
+			L'histoire derrière <span
+				class="bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 bg-clip-text text-transparent"
+				>chaque morceau</span
+			>
+		</h1>
+		<p class="mx-auto mt-5 max-w-xl text-sm text-balance text-slate-400 sm:text-base">
+			Recherche un titre ou un artiste, et plonge dans son année de sortie, son genre, ses musiciens
+			et un extrait audio.
+		</p>
 
-              <div class="p-5 flex flex-col flex-grow justify-between">
-                <div>
-                  <h3 class="font-bold text-lg leading-snug line-clamp-1 group-hover:text-purple-400 transition-colors">
-                    {track.title}
-                  </h3>
-                  <p class="text-gray-400 text-sm mt-1 font-medium">{track.artist}</p>
-                  <p class="text-gray-500 text-xs mt-2 italic line-clamp-1">Album : {track.album}</p>
-                </div>
+		<form
+			onsubmit={(e) => {
+				e.preventDefault();
+				runSearch(true);
+			}}
+			class="relative mx-auto mt-9 max-w-xl"
+			role="search"
+		>
+			<div class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-slate-500">
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					fill="none"
+					viewBox="0 0 24 24"
+					stroke-width="2"
+					stroke="currentColor"
+					class="h-5 w-5"
+				>
+					<path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"
+					/>
+				</svg>
+			</div>
+			<input
+				type="search"
+				bind:value={searchTerm}
+				oninput={() => runSearch()}
+				placeholder="Bohemian Rhapsody, Daft Punk, jazz..."
+				aria-label="Rechercher un morceau ou un artiste"
+				class="w-full rounded-2xl border border-slate-800 bg-slate-900/70 py-3.5 pr-28 pl-12 text-sm text-slate-100 placeholder-slate-500 shadow-lg shadow-black/20 transition-all focus:border-emerald-500/60 focus:ring-4 focus:ring-emerald-500/10 focus:outline-none"
+			/>
+			<button
+				type="submit"
+				class="absolute top-2 right-2 bottom-2 rounded-xl bg-emerald-500 px-5 text-sm font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
+			>
+				Chercher
+			</button>
+		</form>
+	</div>
+</section>
 
-                <div class="mt-5">
-                  <a 
-                    href="/track/{track.id}?title={encodeURIComponent(track.title)}&artist={encodeURIComponent(track.artist)}&image={encodeURIComponent(track.image)}&album={encodeURIComponent(track.album)}"
-                    class="block w-full text-center bg-gray-700 hover:bg-purple-600 text-white text-sm font-semibold py-2.5 px-4 rounded-xl transition-colors"
-                  >
-                    Découvrir l'histoire
-                  </a>
-                </div>
-              </div>
+<main class="mx-auto max-w-7xl px-4 pb-20 sm:px-6 lg:px-8">
+	<!-- En-tête de section + filtres -->
+	<div
+		class="mb-6 flex flex-col gap-4 border-b border-slate-900 pb-4 sm:flex-row sm:items-end sm:justify-between"
+	>
+		<div>
+			<h2 class="text-xl font-bold tracking-tight text-slate-100">
+				{#if data.q}
+					Résultats pour <span class="text-emerald-400">« {data.q} »</span>
+				{:else}
+					Top du moment
+				{/if}
+			</h2>
+			<p class="mt-1 text-xs text-slate-500">
+				{data.total.toLocaleString('fr-FR')} morceau{data.total > 1 ? 'x' : ''} · page {data.page}/{data.totalPages}
+			</p>
+		</div>
 
-            </div>
-          {/each}
-        </div>
-      </div>
-    {:else if !loading}
-      <div class="text-center py-12 text-gray-500">
-        Tapez une recherche pour afficher des morceaux de légende.
-      </div>
-    {/if}
-  </main>
-</div>
+		<div class="flex flex-wrap items-center gap-3 text-xs">
+			<label
+				class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-1.5 text-slate-400"
+			>
+				<input
+					type="checkbox"
+					bind:checked={audioOnly}
+					class="rounded border-slate-700 bg-slate-900 text-emerald-500 focus:ring-emerald-500/30"
+				/>
+				Avec extrait
+			</label>
+			<label
+				class="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-1.5 text-slate-400"
+			>
+				Trier
+				<select
+					bind:value={sort}
+					class="bg-transparent text-slate-200 focus:outline-none [&>option]:bg-slate-900"
+				>
+					<option value="relevance">Pertinence</option>
+					<option value="title">Titre A-Z</option>
+					<option value="artist">Artiste A-Z</option>
+				</select>
+			</label>
+		</div>
+	</div>
+
+	{#if displayed.length === 0}
+		<div class="py-24 text-center text-sm text-slate-500">
+			Aucun morceau trouvé{data.q ? ` pour « ${data.q} »` : ''}.
+		</div>
+	{:else}
+		<div class="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 md:grid-cols-4 lg:grid-cols-5">
+			{#each displayed as track (track.id)}
+				<TrackCard {track} />
+			{/each}
+		</div>
+	{/if}
+
+	<Pagination current={data.page} totalPages={data.totalPages} query={data.q} />
+</main>
